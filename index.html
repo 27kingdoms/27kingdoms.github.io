@@ -766,16 +766,47 @@
       // ==========================================
       // 3. VIEW COUNTER (Starts at 32)
       // ==========================================
-      const VIEW_KEY = '27kingdoms_views';
-      const viewEl = document.getElementById('view-count');
-      try {
-        const stored = parseInt(localStorage.getItem(VIEW_KEY), 10);
-        const currentViews = Number.isFinite(stored) && stored >= 32 ? stored + 1 : 32;
-        localStorage.setItem(VIEW_KEY, String(currentViews));
-        viewEl.textContent = String(currentViews);
-      } catch (err) {
-        viewEl.textContent = '32';
-      }
+      <script>
+(async () => {
+  const BASE_VIEWS = 32;
+  const COUNTER_URL = "https://api.counterapi.dev/v2/27kingdomss-team-6608/bio-views-27kingdoms";
+  const el = document.querySelector("[data-views]") || document.getElementById("views-count");
+
+  const setViews = (val) => {
+    if (el) el.textContent = String(val);
+  };
+
+  setViews(BASE_VIEWS);
+
+  // Не крутим счётчик при локальном открытии файла
+  if (location.protocol === "file:") return;
+
+  const sessionKey = "bio_counted_27kingdoms";
+  const shouldIncrement = !sessionStorage.getItem(sessionKey);
+  const endpoint = shouldIncrement ? `${COUNTER_URL}/up` : COUNTER_URL;
+
+  try {
+    const res = await fetch(endpoint, { method: "GET" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+
+    // Поддерживаем возможные поля ответа (v1/v2 обёртки)
+    const rawCount =
+      typeof data?.count === "number" ? data.count :
+      typeof data?.data?.count === "number" ? data.data.count :
+      typeof data?.value === "number" ? data.value :
+      null;
+
+    if (rawCount !== null) {
+      if (shouldIncrement) sessionStorage.setItem(sessionKey, "1");
+      setViews(BASE_VIEWS + rawCount);
+    }
+  } catch (err) {
+    console.warn("CounterAPI error:", err);
+  }
+})();
+</script>
+
 
       // ==========================================
       // 4. RAIN & LIGHTNING CLICK-TO-ENTER OVERLAY
