@@ -818,6 +818,12 @@
       const bioCard = document.getElementById('bio-card');
       const rainAudio = document.getElementById('rain-audio');
       const thunderAudio = document.getElementById('thunder-audio');
+      width = 0;
+      height = 0;
+      let rainDrops = [];
+      let lightningBolts = [];
+      let overlayActive = true;
+      let entering = false;
 
       if (rainAudio) {
         rainAudio.loop = true;
