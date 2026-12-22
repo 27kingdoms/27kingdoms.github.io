@@ -1182,13 +1182,14 @@ renderOverlayFX();
         trackStatus.textContent = playing ? (useDemoMode ? 'demo playing' : 'playing') : 'paused';
         if (playing && !progressRafId) {
   progressRafId = requestAnimationFrame(tickProgress);
+        lastTick = performance.now();
 } else if (!playing && progressRafId) {
   cancelAnimationFrame(progressRafId);
   progressRafId = null;
   updateProgress();
 }
 
-      }
+      
 audio.addEventListener('play', () => syncPlayerUI(true));
 audio.addEventListener('playing', () => syncPlayerUI(true));
 audio.addEventListener('pause', () => syncPlayerUI(false));
@@ -1208,16 +1209,9 @@ audio.addEventListener('ended', () => syncPlayerUI(false));
 
       function startPlayback() {
         if (useDemoMode) {
-          syncPlayUI(true);
+          syncPlayerUI(true);
           return;
 
-function formatTime(sec) {
-  if (!Number.isFinite(sec) || sec < 0) return '0:00';
-  const total = Math.floor(sec);
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
 
 function updateProgress() {
   const duration =
