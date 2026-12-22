@@ -224,6 +224,7 @@
       height: 100%;
       display: flex;
       align-items: center;
+      padding-top: 60px;
       justify-content: center;
       padding: 20px;
     }
@@ -252,17 +253,17 @@
     }
 
     /* Avatar video cropped to rounded square, framed high so person isn't cut off */
-    .avatar-box {
-      position: relative;
-      width: 114px;
-      height: 114px;
-      border-radius: 22px;
-      overflow: hidden;
-      background: #121212;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
-      margin-bottom: 16px;
-      flex-shrink: 0;
-    }
+   .avatar-box {
+  position: relative;
+  width: 130px;
+  height: 130px;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #121212;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+  margin-bottom: 16px;
+  flex-shrink: 0;
+}
 
     .avatar-fallback {
       position: absolute;
@@ -537,8 +538,9 @@
 
     @media (max-width: 480px) {
       .bio-card {
-        padding: 10px;
-      }
+  width: 100%;
+  max-width: 500px;
+        
       .cover-btn {
         width: 54px;
         height: 54px;
@@ -771,39 +773,38 @@
 (async () => {
   const BASE_VIEWS = 32;
   const COUNTER_URL = "https://api.counterapi.dev/v2/27kingdomss-team-6608/bio-views-27kingdoms";
-  const el = document.querySelector("[data-views]") || document.getElementById("views-count");
-
-  const setViews = (val) => {
-    if (el) el.textContent = String(val);
-  };
-
-  setViews(BASE_VIEWS);
-
-  // Не крутим счётчик при локальном открытии файла
-  if (location.protocol === "file:") return;
+  const el = document.getElementById("view-count");
 
   const sessionKey = "bio_counted_27kingdoms";
   const shouldIncrement = !sessionStorage.getItem(sessionKey);
-  const endpoint = shouldIncrement ? `${COUNTER_URL}/up` : COUNTER_URL;
+
+  if (location.protocol === "file:") {
+    el.textContent = BASE_VIEWS;
+    return;
+  }
 
   try {
-    const res = await fetch(endpoint, { method: "GET" });
+    const endpoint = shouldIncrement ? `${COUNTER_URL}/up` : COUNTER_URL;
+    const res = await fetch(endpoint);
+
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
     const data = await res.json();
+    const count = data?.data?.up_count;
 
-    // Поддерживаем возможные поля ответа (v1/v2 обёртки)
-    const rawCount =
-      typeof data?.count === "number" ? data.count :
-      typeof data?.data?.count === "number" ? data.data.count :
-      typeof data?.value === "number" ? data.value :
-      null;
-
-    if (rawCount !== null) {
-      if (shouldIncrement) sessionStorage.setItem(sessionKey, "1");
-      setViews(BASE_VIEWS + rawCount);
+    if (typeof count !== "number") {
+      throw new Error("Не удалось получить up_count: " + JSON.stringify(data));
     }
+
+    if (shouldIncrement) {
+      sessionStorage.setItem(sessionKey, "1");
+    }
+
+    el.textContent = String(BASE_VIEWS + count);
+
   } catch (err) {
-    console.warn("CounterAPI error:", err);
+    console.error("CounterAPI error:", err);
+    el.textContent = BASE_VIEWS;
   }
 })();
 
@@ -833,80 +834,80 @@
         thunderAudio.volume = 0.85;
       }
 
-      let rainFadeTimer = null;
-      let rainStarted = false;
 
-      function startRainAudio() {
-        if (!overlayActive || !rainAudio) return;
+let rainFadeTimer = null;
+let rainStarted = false;
+let rainStarting = false;
+
+function startRainAudio() {
+  if (!overlayActive || !rainAudio || rainStarted || rainStarting) return;
+
+  rainStarting = true;
+  clearInterval(rainFadeTimer);
+
+  rainAudio.volume = 0;
+
+  rainAudio.play().then(() => {
+    rainStarted = true;
+    rainStarting = false;
+
+    // Плавно увеличиваем громкость дождя
+    let volume = 0;
+
+    rainFadeTimer = setInterval(() => {
+      volume = Math.min(0.28, volume + 0.01);
+      rainAudio.volume = volume;
+
+      if (volume >= 0.28) {
         clearInterval(rainFadeTimer);
-        rainAudio.volume = 0.28;
-        rainAudio.play().then(() => {
-          rainStarted = true;
-        }).catch(() => {});
       }
+    }, 60);
 
-      function playThunderAudio() {
-        if (!thunderAudio) return;
-        try {
-          thunderAudio.pause();
-          thunderAudio.currentTime = 0;
-          thunderAudio.play().catch(() => {});
-        } catch (_) {}
-      }
-
-      function fadeOutRainAudio() {
-        if (!rainAudio) return;
-        clearInterval(rainFadeTimer);
-        rainFadeTimer = setInterval(() => {
-          if (rainAudio.volume > 0.03) {
-            rainAudio.volume = Math.max(0, rainAudio.volume - 0.04);
-          } else {
-            rainAudio.pause();
-            rainAudio.currentTime = 0;
-            rainAudio.volume = 0.28;
-            clearInterval(rainFadeTimer);
-          }
-        }, 45);
-      }
-
-      // Пробуем запустить дождь сразу и гарантированно на первом же движении/клике
-      startRainAudio();
-      const unlockRain = () => {
-        if (!overlayActive || rainStarted) return;
-        startRainAudio();
-      };
-      window.addEventListener('pointerdown', unlockRain, { passive: true });
-      window.addEventListener('pointermove', unlockRain, { passive: true });
-      window.addEventListener('keydown', unlockRain, { passive: true });
-
-     function enterSite(clientX, clientY) {
-  if (entering || !overlayActive) return;
-  entering = true;
-
-  const targetX = typeof clientX === 'number' ? clientX : width * 0.5;
-  const targetY = typeof clientY === 'number' ? clientY : height * 0.5;
-
-  spawnLightning(targetX, targetY);
-  playThunderAudio();
-  fadeOutRainAudio();
-
-  setTimeout(() => {
-    overlay.classList.add('hidden');
-    bioCard.classList.add('visible');
-
-    const mainAudio = document.getElementById('bg-audio');
-    if (mainAudio) {
-      mainAudio.play().catch(() => {});
-    }
-  }, 360);
-
-  setTimeout(() => {
-    overlayActive = false;
-    window.removeEventListener('pointerdown', unlockRain);
-    window.removeEventListener('pointermove', unlockRain);
-    window.removeEventListener('keydown', unlockRain);
-  }, 1050);
+  }).catch(() => {
+    rainStarting = false;
+    rainAudio.volume = 0.28;
+  });
 }
+
+function playThunderAudio() {
+  if (!thunderAudio) return;
+
+  try {
+    thunderAudio.pause();
+    thunderAudio.currentTime = 0;
+    thunderAudio.play().catch(() => {});
+  } catch (_) {}
+}
+
+function fadeOutRainAudio() {
+  if (!rainAudio) return;
+
+  clearInterval(rainFadeTimer);
+
+  rainFadeTimer = setInterval(() => {
+    if (rainAudio.volume > 0.03) {
+      rainAudio.volume = Math.max(0, rainAudio.volume - 0.04);
+    } else {
+      rainAudio.pause();
+      rainAudio.currentTime = 0;
+      rainAudio.volume = 0.28;
+      clearInterval(rainFadeTimer);
+    }
+  }, 45);
+}
+
+// Пытаемся включить дождь сразу при загрузке
+startRainAudio();
+
+// Если браузер заблокировал автозапуск — ждём взаимодействия
+const unlockRain = () => {
+  if (!overlayActive || rainStarted || rainStarting) return;
+  startRainAudio();
+};
+
+window.addEventListener('pointerdown', unlockRain, { passive: true });
+window.addEventListener('keydown', unlockRain, { passive: true });
+
 
       overlay.addEventListener('click', (e) => {
         enterSite(e.clientX, e.clientY);
@@ -967,8 +968,7 @@ function buildBoltPath(x1, y1, x2, y2, segments = 22, spread = 0.13) {
 }
 
 function spawnLightning(targetX, targetY) {
-  const topY = Math.max(35, Math.min(height * 0.2, targetY * 0.32));
-
+  const topY = 0;
   // Главный ствол — высокий, неровный, с резкими изломами
   const startX = targetX + (Math.random() - 0.5) * 100;
 
