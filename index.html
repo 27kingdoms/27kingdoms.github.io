@@ -808,7 +808,7 @@
 })();
 
 
-      // ==========================================
+            // ==========================================
       // 4. RAIN & LIGHTNING CLICK-TO-ENTER OVERLAY
       // ==========================================
       const overlay = document.getElementById('enter-overlay');
@@ -816,151 +816,105 @@
       const canvas = document.getElementById('rain-canvas');
       const ctx = canvas.getContext('2d');
       const bioCard = document.getElementById('bio-card');
+      const rainAudio = document.getElementById('rain-audio');
+      const thunderAudio = document.getElementById('thunder-audio');
 
-      let width = 0;
-      let height = 0;
-      let rainDrops = [];
-      let lightningBolts = [];
-      let overlayActive = true;
-      let entering = false;
-
-      function resizeCanvas() {
-        width = canvas.width = window.innerWidth;
-        height = canvas.height = window.innerHeight;
-        const count = Math.min(180, Math.floor((width * height) / 9000));
-        rainDrops = Array.from({ length: count }, () => ({
-          x: Math.random() * width,
-          y: Math.random() * height,
-          len: 14 + Math.random() * 24,
-          speed: 9 + Math.random() * 11,
-          drift: 1.6 + Math.random() * 1.4,
-          alpha: 0.14 + Math.random() * 0.34,
-          width: 0.8 + Math.random() * 0.9
-        }));
+      if (rainAudio) {
+        rainAudio.loop = true;
+        rainAudio.volume = 0.28;
+      }
+      if (thunderAudio) {
+        thunderAudio.volume = 0.85;
       }
 
-      resizeCanvas();
-      window.addEventListener('resize', resizeCanvas);
+      let rainFadeTimer = null;
+      let rainStarted = false;
 
-      function buildBoltPath(x1, y1, x2, y2, displacement, depth) {
-        if (depth <= 0 || displacement < 2.5) {
-          return [{ x: x1, y: y1 }, { x: x2, y: y2 }];
-        }
-        const midX = (x1 + x2) / 2 + (Math.random() - 0.5) * displacement;
-        const midY = (y1 + y2) / 2 + (Math.random() - 0.5) * (displacement * 0.35);
-        const left = buildBoltPath(x1, y1, midX, midY, displacement * 0.56, depth - 1);
-        const right = buildBoltPath(midX, midY, x2, y2, displacement * 0.56, depth - 1);
-        return left.slice(0, -1).concat(right);
+      function startRainAudio() {
+        if (!overlayActive || !rainAudio) return;
+        clearInterval(rainFadeTimer);
+        rainAudio.volume = 0.28;
+        rainAudio.play().then(() => {
+          rainStarted = true;
+        }).catch(() => {});
       }
 
-      function spawnLightning(targetX, targetY) {
-        const startX = targetX + (Math.random() - 0.5) * Math.min(260, width * 0.3);
-        const mainPath = buildBoltPath(startX, -10, targetX, targetY, 130, 5);
-        const branches = [];
+      function playThunderAudio() {
+        if (!thunderAudio) return;
+        try {
+          thunderAudio.pause();
+          thunderAudio.currentTime = 0;
+          thunderAudio.play().catch(() => {});
+        } catch (_) {}
+      }
 
-        // Create secondary branching arcs from the main bolt
-        for (let i = 4; i < mainPath.length - 4; i += 4) {
-          if (Math.random() < 0.55) {
-            const p = mainPath[i];
-            const bx = p.x + (Math.random() - 0.5) * 180;
-            const by = p.y + 70 + Math.random() * 140;
-            branches.push(buildBoltPath(p.x, p.y, bx, by, 55, 3));
+      function fadeOutRainAudio() {
+        if (!rainAudio) return;
+        clearInterval(rainFadeTimer);
+        rainFadeTimer = setInterval(() => {
+          if (rainAudio.volume > 0.03) {
+            rainAudio.volume = Math.max(0, rainAudio.volume - 0.04);
+          } else {
+            rainAudio.pause();
+            rainAudio.currentTime = 0;
+            rainAudio.volume = 0.28;
+            clearInterval(rainFadeTimer);
           }
-        }
-
-        lightningBolts.push({
-          main: mainPath,
-          branches,
-          targetX,
-          targetY,
-          life: 1.0
-        });
-
-        // Brief screen flash
-        flash.style.opacity = '0.88';
-        setTimeout(() => { flash.style.opacity = '0.18'; }, 70);
-        setTimeout(() => { flash.style.opacity = '0.52'; }, 120);
-        setTimeout(() => { flash.style.opacity = '0'; }, 210);
+        }, 45);
       }
 
-      function drawBolt(points, lineWidth, alpha) {
-        if (!points.length) return;
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(points[0].x, points[0].y);
-        for (let i = 1; i < points.length; i++) {
-          ctx.lineTo(points[i].x, points[i].y);
-        }
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
+      // Пробуем запустить дождь сразу и гарантированно на первом же движении/клике
+      startRainAudio();
+      const unlockRain = () => {
+        if (!overlayActive || rainStarted) return;
+        startRainAudio();
+      };
+      window.addEventListener('pointerdown', unlockRain, { passive: true });
+      window.addEventListener('pointermove', unlockRain, { passive: true });
+      window.addEventListener('keydown', unlockRain, { passive: true });
 
-        // Outer glow bloom
-        ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.35})`;
-        ctx.lineWidth = lineWidth * 4.5;
-        ctx.shadowColor = '#ffffff';
-        ctx.shadowBlur = 24;
-        ctx.stroke();
+      function enterSite(clientX, clientY) {
+        if (entering || !overlayActive) return;
+        entering = true;
 
-        // Crisp core
-        ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
-        ctx.lineWidth = lineWidth;
-        ctx.shadowBlur = 10;
-        ctx.stroke();
-        ctx.restore();
+        const targetX = typeof clientX === 'number' ? clientX : width * 0.5;
+        const targetY = typeof clientY === 'number' ? clientY : height * 0.5;
+
+        spawnLightning(targetX, targetY);
+        playThunderAudio();
+        fadeOutRainAudio();
+
+        setTimeout(() => {
+          overlay.classList.add('hidden');
+          bioCard.classList.add('visible');
+
+          // Запуск основного трека плеера после входа
+          const mainAudio = document.getElementById('bg-audio');
+          if (mainAudio) {
+            mainAudio.play().catch(() => {});
+          }
+        }, 160);
+
+        setTimeout(() => {
+          overlayActive = false;
+          window.removeEventListener('pointerdown', unlockRain);
+          window.removeEventListener('pointermove', unlockRain);
+          window.removeEventListener('keydown', unlockRain);
+        }, 850);
       }
 
-      function renderOverlayFX() {
-        if (!overlayActive) return;
-        ctx.clearRect(0, 0, width, height);
+      overlay.addEventListener('click', (e) => {
+        enterSite(e.clientX, e.clientY);
+      });
 
-        // Rain streaks
-        ctx.save();
-        ctx.lineCap = 'round';
-        for (let i = 0; i < rainDrops.length; i++) {
-          const d = rainDrops[i];
-          ctx.strokeStyle = `rgba(255, 255, 255, ${d.alpha})`;
-          ctx.lineWidth = d.width;
-          ctx.beginPath();
-          ctx.moveTo(d.x, d.y);
-          ctx.lineTo(d.x - d.drift * 2.1, d.y + d.len);
-          ctx.stroke();
-
-          d.x -= d.drift;
-          d.y += d.speed;
-          if (d.y > height + 30 || d.x < -30) {
-            d.x = Math.random() * (width + 120);
-            d.y = -30 - Math.random() * 80;
-          }
+      overlay.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          const rect = overlay.getBoundingClientRect();
+          enterSite(rect.width * 0.5, rect.height * 0.5);
         }
-        ctx.restore();
+      });
 
-        // Lightning bolts
-        for (let i = lightningBolts.length - 1; i >= 0; i--) {
-          const b = lightningBolts[i];
-          drawBolt(b.main, 3.2, b.life);
-          for (const br of b.branches) {
-            drawBolt(br, 1.4, b.life * 0.72);
-          }
-
-          // Impact spark halo
-          const grad = ctx.createRadialGradient(b.targetX, b.targetY, 0, b.targetX, b.targetY, 85 * b.life);
-          grad.addColorStop(0, `rgba(255, 255, 255, ${b.life * 0.95})`);
-          grad.addColorStop(0.35, `rgba(255, 255, 255, ${b.life * 0.35})`);
-          grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(b.targetX, b.targetY, 85 * b.life, 0, Math.PI * 2);
-          ctx.fill();
-
-          b.life -= 0.045;
-          if (b.life <= 0) {
-            lightningBolts.splice(i, 1);
-          }
-        }
-
-        requestAnimationFrame(renderOverlayFX);
-      }
-      renderOverlayFX();
 
       // ==========================================
       // 5. SPLIT-PROGRESS-BAR MUSIC PLAYER
