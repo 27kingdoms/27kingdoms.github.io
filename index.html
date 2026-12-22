@@ -938,84 +938,99 @@ function resizeCanvas() {
 resizeCanvas();
 window.addEventListener('resize', resizeCanvas);
 
-function buildBoltPath(x1, y1, x2, y2, displacement, depth, bend = 0) {
-  if (depth <= 0 || displacement < 2.2) {
-    return [{ x: x1, y: y1 }, { x: x2, y: y2 }];
+function buildBoltPath(x1, y1, x2, y2, segments = 16, jitter = 0.16, bend = 0) {
+  const pts = [{ x: x1, y: y1 }];
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+
+  let prev = 0;
+  for (let i = 1; i < segments; i++) {
+    const t = i / segments;
+    const env = Math.sin(Math.PI * t);
+    const raw = (Math.random() - 0.5) * len * jitter * env + bend * env;
+    prev = prev * 0.42 + raw * 0.58;
+
+    pts.push({
+      x: x1 + dx * t + nx * prev,
+      y: y1 + dy * t + ny * prev,
+    });
   }
-  const midX = (x1 + x2) / 2 + (Math.random() - 0.5) * displacement + bend;
-  const midY = (y1 + y2) / 2 + (Math.random() - 0.5) * (displacement * 0.25);
-  const left = buildBoltPath(x1, y1, midX, midY, displacement * 0.58, depth - 1, bend * 0.55);
-  const right = buildBoltPath(midX, midY, x2, y2, displacement * 0.58, depth - 1, bend * 0.35);
-  return left.slice(0, -1).concat(right);
+  pts.push({ x: x2, y: y2 });
+  return pts;
 }
 
 function spawnLightning(targetX, targetY) {
-  const startX = targetX + (Math.random() - 0.5) * Math.min(140, width * 0.16);
-  const mainPath = buildBoltPath(startX, -10, targetX, targetY, 85, 6, 0);
+  const topY = Math.max(48, Math.min(height * 0.24, targetY * 0.42));
+  const crownLeft = targetX - Math.min(width * 0.42, 420 + Math.random() * 180);
+  const crownRight = targetX + Math.min(width * 0.45, 480 + Math.random() * 220);
+
+  // Горизонтальный разряд в облаках + основной удар вниз
+  const crownPath = buildBoltPath(crownLeft, topY * (0.7 + Math.random() * 0.35), crownRight, topY * (0.85 + Math.random() * 0.3), 22, 0.14, 0);
+  const mainPath = buildBoltPath(targetX + (Math.random() - 0.5) * 45, topY, targetX, targetY, 15, 0.18, (Math.random() - 0.5) * 28);
+
   const branches = [];
 
-  // Длинные боковые ветви как на скетче + тонкие подветки 2-го уровня
-  const branchCount = 10;
-  for (let i = 0; i < branchCount; i++) {
-    const t = 0.12 + (i / branchCount) * 0.72 + (Math.random() - 0.5) * 0.06;
-    const idx = Math.min(mainPath.length - 2, Math.max(1, Math.floor(t * mainPath.length)));
-    const origin = mainPath[idx];
+  // Длинные косые ветки от короны и верхнего ствола (как на фото)
+  const sideSpecs = [
+    { x0: targetX - 25, y0: topY, angle: Math.PI * (0.88 + Math.random() * 0.16), len: width * (0.22 + Math.random() * 0.16), segs: 11, w: 1.45 },
+    { x0: targetX + 35, y0: topY + 8, angle: Math.PI * (0.04 + Math.random() * 0.14), len: width * (0.32 + Math.random() * 0.2), segs: 14, w: 1.65 },
+    { x0: targetX + 90, y0: topY + 16, angle: Math.PI * (0.1 + Math.random() * 0.18), len: width * (0.2 + Math.random() * 0.16), segs: 10, w: 1.2 },
+    { x0: targetX - 10, y0: topY + (targetY - topY) * 0.26, angle: Math.PI * (0.66 + Math.random() * 0.16), len: 150 + Math.random() * 140, segs: 9, w: 1.15 },
+    { x0: targetX + 8, y0: topY + (targetY - topY) * 0.32, angle: Math.PI * (0.24 + Math.random() * 0.16), len: 160 + Math.random() * 150, segs: 9, w: 1.2 },
+  ];
 
-    const dir = i % 2 === 0 ? -1 : 1; // чередуем лево/право
-    const spreadX = dir * (170 + Math.random() * 240);
-    const dropY = 45 + Math.random() * 195;
-    const endX = origin.x + spreadX;
-    const endY = Math.min(height + 20, origin.y + dropY);
+  for (const s of sideSpecs) {
+    const x2 = s.x0 + Math.cos(s.angle) * s.len;
+    const y2 = Math.min(height * 0.86, s.y0 + Math.sin(s.angle) * s.len);
+    const pts = buildBoltPath(s.x0, s.y0, x2, y2, s.segs, 0.2, (Math.random() - 0.5) * 24);
 
-    const primaryBolt = buildBoltPath(
-      origin.x,
-      origin.y,
-      endX,
-      endY,
-      42,
-      5,
-      dir * 14
-    );
-
-    branches.push({
-      points: primaryBolt,
-      width: 1.05 + Math.random() * 0.55,
-      alpha: 0.78
-    });
-
-    // Тонкие вторичные ветви от длинных веток
-    if (primaryBolt.length > 6 && Math.random() < 0.75) {
-      const subOrigin = primaryBolt[Math.floor(primaryBolt.length * (0.45 + Math.random() * 0.35))];
-      const subEndX = subOrigin.x + dir * (70 + Math.random() * 120);
-      const subEndY = subOrigin.y + 20 + Math.random() * 95;
-      const subBolt = buildBoltPath(subOrigin.x, subOrigin.y, subEndX, subEndY, 22, 3, dir * 6);
-
-      branches.push({
-        points: subBolt,
-        width: 0.65 + Math.random() * 0.3,
-        alpha: 0.52
-      });
+    const subBranches = [];
+    const subCount = 1 + Math.floor(Math.random() * 2);
+    for (let k = 0; k < subCount; k++) {
+      const idx = 2 + Math.floor(Math.random() * Math.max(2, pts.length - 4));
+      const o = pts[idx];
+      const subAngle = s.angle + (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.45);
+      const subLen = 55 + Math.random() * 110;
+      subBranches.push(
+        buildBoltPath(
+          o.x,
+          o.y,
+          o.x + Math.cos(subAngle) * subLen,
+          Math.min(height * 0.9, o.y + Math.sin(subAngle) * subLen),
+          6,
+          0.22,
+          0
+        )
+      );
     }
+
+    branches.push({ points: pts, subBranches, width: s.w, alpha: 0.78 });
   }
 
   lightningBolts.push({
+    crown: crownPath,
     main: mainPath,
     branches,
     targetX,
     targetY,
-    life: 1.0
+    topY,
+    life: 1.0,
+    decay: 0.075,
   });
 
   if (flash) {
-    flash.style.opacity = '0.88';
-    setTimeout(() => { flash.style.opacity = '0.18'; }, 70);
-    setTimeout(() => { flash.style.opacity = '0.52'; }, 120);
-    setTimeout(() => { flash.style.opacity = '0'; }, 210);
+    flash.style.opacity = '0.65';
+    setTimeout(() => { flash.style.opacity = '0.14'; }, 60);
+    setTimeout(() => { flash.style.opacity = '0.38'; }, 120);
+    setTimeout(() => { flash.style.opacity = '0'; }, 240);
   }
 }
 
-function drawBolt(points, lineWidth, alpha, glowScale = 4.2) {
-  if (!points || !points.length) return;
+function drawBolt(points, lineWidth, alpha, glowScale = 3.4) {
+  if (!points || points.length < 2) return;
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(points[0].x, points[0].y);
@@ -1025,15 +1040,17 @@ function drawBolt(points, lineWidth, alpha, glowScale = 4.2) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.28})`;
+  // Холодный сине-белый ореол
+  ctx.strokeStyle = `rgba(185, 208, 255, ${alpha * 0.28})`;
   ctx.lineWidth = lineWidth * glowScale;
-  ctx.shadowColor = '#ffffff';
-  ctx.shadowBlur = 22;
+  ctx.shadowColor = 'rgba(170, 200, 255, 0.95)';
+  ctx.shadowBlur = 24;
   ctx.stroke();
 
-  ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+  // Плотный core
+  ctx.strokeStyle = `rgba(245, 249, 255, ${alpha})`;
   ctx.lineWidth = lineWidth;
-  ctx.shadowBlur = 8;
+  ctx.shadowBlur = 6;
   ctx.stroke();
   ctx.restore();
 }
@@ -1065,25 +1082,47 @@ function renderOverlayFX() {
 
   for (let i = lightningBolts.length - 1; i >= 0; i--) {
     const b = lightningBolts[i];
-  drawBolt(b.main, 2.8, b.life, 4.0);
+ctx.save();
+ctx.globalCompositeOperation = 'screen';
+
+if (b.crown) {
+  drawBolt(b.crown, 2.1, b.life * 0.85, 3.6);
+}
+drawBolt(b.main, 3.2, b.life, 3.8);
+
 for (const br of b.branches) {
-  drawBolt(br.points, br.width, br.life * br.alpha, 3.0);
+  drawBolt(br.points, br.width, b.life * br.alpha, 2.8);
+  for (const sub of br.subBranches || []) {
+    drawBolt(sub, br.width * 0.55, b.life * br.alpha * 0.72, 2.0);
+  }
 }
 
+ctx.restore();
 
-    const grad = ctx.createRadialGradient(b.targetX, b.targetY, 0, b.targetX, b.targetY, 85 * b.life);
-    grad.addColorStop(0, `rgba(255, 255, 255, ${b.life * 0.95})`);
-    grad.addColorStop(0.35, `rgba(255, 255, 255, ${b.life * 0.35})`);
-    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(b.targetX, b.targetY, 85 * b.life, 0, Math.PI * 2);
-    ctx.fill();
 
-    b.life -= 0.045;
-    if (b.life <= 0) {
-      lightningBolts.splice(i, 1);
-    }
+
+   const glowY = b.topY ?? b.targetY;
+const glowRadius = 95 * b.life * b.life;
+const glowAlpha = b.life * b.life;
+
+ctx.save();
+ctx.globalCompositeOperation = 'screen';
+const grad = ctx.createRadialGradient(b.targetX, glowY, 0, b.targetX, glowY, glowRadius);
+grad.addColorStop(0, `rgba(235, 244, 255, ${glowAlpha * 0.9})`);
+grad.addColorStop(0.35, `rgba(175, 204, 255, ${glowAlpha * 0.32})`);
+grad.addColorStop(1, 'rgba(175, 204, 255, 0)');
+ctx.fillStyle = grad;
+ctx.beginPath();
+ctx.arc(b.targetX, glowY, glowRadius, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
+
+
+  b.life -= b.decay || 0.075;
+if (b.life <= 0) {
+  lightningBolts.splice(i, 1);
+}
+
   }
 
   requestAnimationFrame(renderOverlayFX);
