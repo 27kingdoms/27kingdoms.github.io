@@ -1153,7 +1153,8 @@ renderOverlayFX();
       let demoDuration = 90; // 1:30 preview fallback
       let demoCurrent = 0;
       let lastTick = performance.now();
-
+      let progressRafId = null;
+      
       function formatTime(sec) {
         if (!Number.isFinite(sec) || sec < 0) return '0:00';
         const m = Math.floor(sec / 60);
@@ -1179,6 +1180,14 @@ renderOverlayFX();
         iconPause.style.display = playing ? 'block' : 'none';
         trackDot.classList.toggle('playing', playing);
         trackStatus.textContent = playing ? (useDemoMode ? 'demo playing' : 'playing') : 'paused';
+        if (playing && !progressRafId) {
+  progressRafId = requestAnimationFrame(tickProgress);
+} else if (!playing && progressRafId) {
+  cancelAnimationFrame(progressRafId);
+  progressRafId = null;
+  updateProgress();
+}
+
       }
 audio.addEventListener('play', () => syncPlayerUI(true));
 audio.addEventListener('playing', () => syncPlayerUI(true));
@@ -1189,7 +1198,7 @@ audio.addEventListener('ended', () => syncPlayerUI(false));
         useDemoMode = true;
         timeDuration.textContent = formatTime(demoDuration);
       });
-
+   audio.addEventListener('timeupdate', updateProgress);
       audio.addEventListener('loadedmetadata', () => {
         if (Number.isFinite(audio.duration) && audio.duration > 0) {
           useDemoMode = false;
@@ -1201,6 +1210,48 @@ audio.addEventListener('ended', () => syncPlayerUI(false));
         if (useDemoMode) {
           syncPlayUI(true);
           return;
+
+function formatTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const total = Math.floor(sec);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function updateProgress() {
+  const duration =
+    !useDemoMode && Number.isFinite(audio.duration) && audio.duration > 0
+      ? audio.duration
+      : demoDuration;
+  const current = !useDemoMode ? audio.currentTime : demoCurrent;
+  const progress = duration > 0 ? current / duration : 0;
+
+  updateSplitBar(progress);
+  if (typeof timeCurrent !== 'undefined' && timeCurrent) {
+    timeCurrent.textContent = formatTime(current);
+  }
+}
+
+function tickProgress() {
+  const now = performance.now();
+  const dt = (now - lastTick) / 1000;
+  lastTick = now;
+
+  if (useDemoMode && isPlaying) {
+    demoCurrent = (demoCurrent + dt) % demoDuration;
+  }
+
+  updateProgress();
+
+  if (isPlaying) {
+    progressRafId = requestAnimationFrame(tickProgress);
+  } else {
+    progressRafId = null;
+  }
+}
+
+
         }
         const playPromise = audio.play();
         if (playPromise !== undefined) {
@@ -1214,6 +1265,7 @@ audio.addEventListener('ended', () => syncPlayerUI(false));
               useDemoMode = true;
               timeDuration.textContent = formatTime(demoDuration);
               syncPlayUI(true);
+
             });
         }
       }
