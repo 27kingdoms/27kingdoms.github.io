@@ -1207,11 +1207,26 @@ audio.addEventListener('ended', () => syncPlayerUI(false));
         }
       });
 
-      function startPlayback() {
-        if (useDemoMode) {
-          syncPlayerUI(true);
-          return;
+   function startPlayback() {
+  if (useDemoMode) {
+    syncPlayerUI(true);
+    return;
+  }
 
+  const playPromise = audio.play();
+  if (playPromise !== undefined) {
+    playPromise
+      .then(() => {
+        useDemoMode = false;
+        syncPlayerUI(true);
+      })
+      .catch(() => {
+        useDemoMode = true;
+        timeDuration.textContent = formatTime(demoDuration);
+        syncPlayerUI(true);
+      });
+  }
+}
 
 function updateProgress() {
   const duration =
@@ -1245,29 +1260,10 @@ function tickProgress() {
   }
 }
 
-
-        }
-        const playPromise = audio.play();
-        if (playPromise !== undefined) {
-          playPromise
-            .then(() => {
-              useDemoMode = false;
-              syncPlayUI(true);
-            })
-            .catch(() => {
-              // Fallback to simulated progress demo if music.mp3 isn't present in preview
-              useDemoMode = true;
-              timeDuration.textContent = formatTime(demoDuration);
-              syncPlayUI(true);
-
-            });
-        }
-      }
-
       function togglePlayback() {
         if (isPlaying) {
           if (!useDemoMode) audio.pause();
-          syncPlayUI(false);
+          syncPlayerUI(false);
         } else {
           startPlayback();
         }
