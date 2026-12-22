@@ -908,15 +908,6 @@
   }, 1050);
 }
 
-
-        setTimeout(() => {
-          overlayActive = false;
-          window.removeEventListener('pointerdown', unlockRain);
-          window.removeEventListener('pointermove', unlockRain);
-          window.removeEventListener('keydown', unlockRain);
-        }, 850);
-      }
-
       overlay.addEventListener('click', (e) => {
         enterSite(e.clientX, e.clientY);
       });
