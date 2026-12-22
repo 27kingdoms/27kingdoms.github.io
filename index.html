@@ -1062,6 +1062,7 @@ function spawnLightning(targetX, targetY) {
     decay: 0.065
   });
 
+  playThunderAudio();
   // Несколько коротких вспышек вместо сплошного белого экрана
   if (flash) {
     flash.style.opacity = '0.32';
