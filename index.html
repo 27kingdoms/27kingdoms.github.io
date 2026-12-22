@@ -938,122 +938,184 @@ function resizeCanvas() {
 resizeCanvas();
 window.addEventListener('resize', resizeCanvas);
 
-function buildBoltPath(x1, y1, x2, y2, segments = 16, jitter = 0.16, bend = 0) {
-  const pts = [{ x: x1, y: y1 }];
+
+function buildBoltPath(x1, y1, x2, y2, segments = 22, spread = 0.13) {
+  const points = [{ x: x1, y: y1 }];
   const dx = x2 - x1;
   const dy = y2 - y1;
-  const len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len;
-  const ny = dx / len;
+  const length = Math.hypot(dx, dy);
+  const nx = -dy / length;
+  const ny = dx / length;
 
-  let prev = 0;
+  let offset = 0;
+
   for (let i = 1; i < segments; i++) {
     const t = i / segments;
-    const env = Math.sin(Math.PI * t);
-    const raw = (Math.random() - 0.5) * len * jitter * env + bend * env;
-    prev = prev * 0.42 + raw * 0.58;
+    const envelope = Math.sin(Math.PI * t);
+    const target = (Math.random() - 0.5) * length * spread * envelope;
 
-    pts.push({
-      x: x1 + dx * t + nx * prev,
-      y: y1 + dy * t + ny * prev,
+    offset += (target - offset) * (0.55 + Math.random() * 0.3);
+
+    points.push({
+      x: x1 + dx * t + nx * offset,
+      y: y1 + dy * t + ny * offset
     });
   }
-  pts.push({ x: x2, y: y2 });
-  return pts;
+
+  points.push({ x: x2, y: y2 });
+  return points;
 }
 
 function spawnLightning(targetX, targetY) {
-  const topY = Math.max(48, Math.min(height * 0.24, targetY * 0.42));
-  const crownLeft = targetX - Math.min(width * 0.42, 420 + Math.random() * 180);
-  const crownRight = targetX + Math.min(width * 0.45, 480 + Math.random() * 220);
+  const topY = Math.max(35, Math.min(height * 0.2, targetY * 0.32));
 
-  // Горизонтальный разряд в облаках + основной удар вниз
-  const crownPath = buildBoltPath(crownLeft, topY * (0.7 + Math.random() * 0.35), crownRight, topY * (0.85 + Math.random() * 0.3), 22, 0.14, 0);
-  const mainPath = buildBoltPath(targetX + (Math.random() - 0.5) * 45, topY, targetX, targetY, 15, 0.18, (Math.random() - 0.5) * 28);
+  // Главный ствол — высокий, неровный, с резкими изломами
+  const startX = targetX + (Math.random() - 0.5) * 100;
+
+  const mainPath = buildBoltPath(
+    startX,
+    topY,
+    targetX,
+    targetY,
+    21,
+    0.12
+  );
 
   const branches = [];
 
-  // Длинные косые ветки от короны и верхнего ствола (как на фото)
-  const sideSpecs = [
-    { x0: targetX - 25, y0: topY, angle: Math.PI * (0.88 + Math.random() * 0.16), len: width * (0.22 + Math.random() * 0.16), segs: 11, w: 1.45 },
-    { x0: targetX + 35, y0: topY + 8, angle: Math.PI * (0.04 + Math.random() * 0.14), len: width * (0.32 + Math.random() * 0.2), segs: 14, w: 1.65 },
-    { x0: targetX + 90, y0: topY + 16, angle: Math.PI * (0.1 + Math.random() * 0.18), len: width * (0.2 + Math.random() * 0.16), segs: 10, w: 1.2 },
-    { x0: targetX - 10, y0: topY + (targetY - topY) * 0.26, angle: Math.PI * (0.66 + Math.random() * 0.16), len: 150 + Math.random() * 140, segs: 9, w: 1.15 },
-    { x0: targetX + 8, y0: topY + (targetY - topY) * 0.32, angle: Math.PI * (0.24 + Math.random() * 0.16), len: 160 + Math.random() * 150, segs: 9, w: 1.2 },
-  ];
+  // Создаём ответвления непосредственно от основного ствола
+  function createBranches(path, depth = 0) {
+    if (depth > 1) return;
 
-  for (const s of sideSpecs) {
-    const x2 = s.x0 + Math.cos(s.angle) * s.len;
-    const y2 = Math.min(height * 0.86, s.y0 + Math.sin(s.angle) * s.len);
-    const pts = buildBoltPath(s.x0, s.y0, x2, y2, s.segs, 0.2, (Math.random() - 0.5) * 24);
+    const count = depth === 0 ? 8 : 3;
 
-    const subBranches = [];
-    const subCount = 1 + Math.floor(Math.random() * 2);
-    for (let k = 0; k < subCount; k++) {
-      const idx = 2 + Math.floor(Math.random() * Math.max(2, pts.length - 4));
-      const o = pts[idx];
-      const subAngle = s.angle + (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.45);
-      const subLen = 55 + Math.random() * 110;
-      subBranches.push(
-        buildBoltPath(
-          o.x,
-          o.y,
-          o.x + Math.cos(subAngle) * subLen,
-          Math.min(height * 0.9, o.y + Math.sin(subAngle) * subLen),
-          6,
-          0.22,
-          0
-        )
+    for (let i = 0; i < count; i++) {
+      const index = Math.floor(
+        2 + Math.random() * (path.length - 4)
       );
-    }
 
-    branches.push({ points: pts, subBranches, width: s.w, alpha: 0.78 });
+      const origin = path[index];
+      const direction = Math.random() < 0.5 ? -1 : 1;
+
+      const length = depth === 0
+        ? 90 + Math.random() * 230
+        : 35 + Math.random() * 90;
+
+      const angle = direction * (0.48 + Math.random() * 0.75);
+
+      const endX = origin.x + Math.sin(angle) * length;
+      const endY = Math.min(
+        height * 0.92,
+        origin.y + Math.cos(angle) * length
+      );
+
+      const points = buildBoltPath(
+        origin.x,
+        origin.y,
+        endX,
+        endY,
+        6 + Math.floor(Math.random() * 4),
+        0.16
+      );
+
+      const subBranches = [];
+
+      if (depth === 0 && Math.random() > 0.3) {
+        const subOrigin = points[
+          Math.floor(points.length * (0.45 + Math.random() * 0.3))
+        ];
+
+        const subDirection = Math.random() < 0.5 ? -1 : 1;
+        const subLength = 45 + Math.random() * 85;
+
+        subBranches.push(
+          buildBoltPath(
+            subOrigin.x,
+            subOrigin.y,
+            subOrigin.x + subDirection * subLength,
+            subOrigin.y + subLength * 0.65,
+            5,
+            0.2
+          )
+        );
+      }
+
+      branches.push({
+        points,
+        subBranches,
+        width: depth === 0 ? 1.25 + Math.random() * 0.5 : 0.7,
+        alpha: depth === 0 ? 0.72 : 0.4
+      });
+    }
   }
 
+  createBranches(mainPath);
+
   lightningBolts.push({
-    crown: crownPath,
     main: mainPath,
+    crown: null,
     branches,
     targetX,
     targetY,
     topY,
-    life: 1.0,
-    decay: 0.075,
+    life: 1,
+    decay: 0.065
   });
 
+  // Несколько коротких вспышек вместо сплошного белого экрана
   if (flash) {
-    flash.style.opacity = '0.65';
-    setTimeout(() => { flash.style.opacity = '0.14'; }, 60);
-    setTimeout(() => { flash.style.opacity = '0.38'; }, 120);
-    setTimeout(() => { flash.style.opacity = '0'; }, 240);
+    flash.style.opacity = '0.32';
+
+    setTimeout(() => {
+      flash.style.opacity = '0.12';
+    }, 55);
+
+    setTimeout(() => {
+      flash.style.opacity = '0.22';
+    }, 105);
+
+    setTimeout(() => {
+      flash.style.opacity = '0';
+    }, 210);
   }
 }
 
-function drawBolt(points, lineWidth, alpha, glowScale = 3.4) {
+function drawBolt(points, lineWidth, alpha, glowScale = 3.5) {
   if (!points || points.length < 2) return;
+
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(points[0].x, points[0].y);
+
   for (let i = 1; i < points.length; i++) {
     ctx.lineTo(points[i].x, points[i].y);
   }
+
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Холодный сине-белый ореол
-  ctx.strokeStyle = `rgba(185, 208, 255, ${alpha * 0.28})`;
-  ctx.lineWidth = lineWidth * glowScale;
-  ctx.shadowColor = 'rgba(170, 200, 255, 0.95)';
-  ctx.shadowBlur = 24;
+  // Широкое холодное свечение
+  ctx.strokeStyle = `rgba(150, 190, 255, ${alpha * 0.22})`;
+  ctx.lineWidth = lineWidth * glowScale * 2;
+  ctx.shadowColor = 'rgba(160, 195, 255, 0.95)';
+  ctx.shadowBlur = 28;
   ctx.stroke();
 
-  // Плотный core
-  ctx.strokeStyle = `rgba(245, 249, 255, ${alpha})`;
-  ctx.lineWidth = lineWidth;
-  ctx.shadowBlur = 6;
+  // Внешнее бело-голубое ядро
+  ctx.strokeStyle = `rgba(205, 225, 255, ${alpha * 0.8})`;
+  ctx.lineWidth = lineWidth * 1.5;
+  ctx.shadowBlur = 12;
   ctx.stroke();
+
+  // Яркая сердцевина
+  ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+  ctx.lineWidth = lineWidth * 0.65;
+  ctx.shadowBlur = 4;
+  ctx.stroke();
+
   ctx.restore();
 }
+
 
 
 function renderOverlayFX() {
