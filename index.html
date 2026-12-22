@@ -921,6 +921,138 @@
         }
       });
 
+function resizeCanvas() {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight;
+  const count = Math.min(180, Math.floor((width * height) / 9000));
+  rainDrops = Array.from({ length: count }, () => ({
+    x: Math.random() * width,
+    y: Math.random() * height,
+    len: 14 + Math.random() * 24,
+    speed: 9 + Math.random() * 11,
+    drift: 1.6 + Math.random() * 1.4,
+    alpha: 0.14 + Math.random() * 0.34,
+    width: 0.8 + Math.random() * 0.9
+  }));
+}
+
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+function buildBoltPath(x1, y1, x2, y2, displacement, depth) {
+  if (depth <= 0 || displacement < 2.5) {
+    return [{ x: x1, y: y1 }, { x: x2, y: y2 }];
+  }
+  const midX = (x1 + x2) / 2 + (Math.random() - 0.5) * displacement;
+  const midY = (y1 + y2) / 2 + (Math.random() - 0.5) * (displacement * 0.35);
+  const left = buildBoltPath(x1, y1, midX, midY, displacement * 0.56, depth - 1);
+  const right = buildBoltPath(midX, midY, x2, y2, displacement * 0.56, depth - 1);
+  return left.slice(0, -1).concat(right);
+}
+
+function spawnLightning(targetX, targetY) {
+  const startX = targetX + (Math.random() - 0.5) * Math.min(260, width * 0.3);
+  const mainPath = buildBoltPath(startX, -10, targetX, targetY, 130, 5);
+  const branches = [];
+
+  for (let i = 4; i < mainPath.length - 4; i += 4) {
+    if (Math.random() < 0.55) {
+      const p = mainPath[i];
+      const bx = p.x + (Math.random() - 0.5) * 180;
+      const by = p.y + 70 + Math.random() * 140;
+      branches.push(buildBoltPath(p.x, p.y, bx, by, 55, 3));
+    }
+  }
+
+  lightningBolts.push({
+    main: mainPath,
+    branches,
+    targetX,
+    targetY,
+    life: 1.0
+  });
+
+  if (flash) {
+    flash.style.opacity = '0.88';
+    setTimeout(() => { flash.style.opacity = '0.18'; }, 70);
+    setTimeout(() => { flash.style.opacity = '0.52'; }, 120);
+    setTimeout(() => { flash.style.opacity = '0'; }, 210);
+  }
+}
+
+function drawBolt(points, lineWidth, alpha) {
+  if (!points.length) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) {
+    ctx.lineTo(points[i].x, points[i].y);
+  }
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.35})`;
+  ctx.lineWidth = lineWidth * 4.5;
+  ctx.shadowColor = '#ffffff';
+  ctx.shadowBlur = 24;
+  ctx.stroke();
+
+  ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+  ctx.lineWidth = lineWidth;
+  ctx.shadowBlur = 10;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function renderOverlayFX() {
+  if (!overlayActive) return;
+  ctx.clearRect(0, 0, width, height);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < rainDrops.length; i++) {
+    const d = rainDrops[i];
+    ctx.strokeStyle = `rgba(255, 255, 255, ${d.alpha})`;
+    ctx.lineWidth = d.width;
+    ctx.beginPath();
+    ctx.moveTo(d.x, d.y);
+    ctx.lineTo(d.x - d.drift * 2.1, d.y + d.len);
+    ctx.stroke();
+
+    d.x -= d.drift;
+    d.y += d.speed;
+    if (d.y > height + 30 || d.x < -30) {
+      d.x = Math.random() * (width + 120);
+      d.y = -30 - Math.random() * 80;
+    }
+  }
+  ctx.restore();
+
+  for (let i = lightningBolts.length - 1; i >= 0; i--) {
+    const b = lightningBolts[i];
+    drawBolt(b.main, 3.2, b.life);
+    for (const br of b.branches) {
+      drawBolt(br, 1.4, b.life * 0.72);
+    }
+
+    const grad = ctx.createRadialGradient(b.targetX, b.targetY, 0, b.targetX, b.targetY, 85 * b.life);
+    grad.addColorStop(0, `rgba(255, 255, 255, ${b.life * 0.95})`);
+    grad.addColorStop(0.35, `rgba(255, 255, 255, ${b.life * 0.35})`);
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(b.targetX, b.targetY, 85 * b.life, 0, Math.PI * 2);
+    ctx.fill();
+
+    b.life -= 0.045;
+    if (b.life <= 0) {
+      lightningBolts.splice(i, 1);
+    }
+  }
+
+  requestAnimationFrame(renderOverlayFX);
+}
+renderOverlayFX();
 
       // ==========================================
       // 5. SPLIT-PROGRESS-BAR MUSIC PLAYER
